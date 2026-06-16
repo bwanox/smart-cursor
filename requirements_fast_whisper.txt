@@ -1,0 +1,22 @@
+# Fast Whisper requirements for M2 MacBook optimization
+# Install with: pip install -r requirements_fast_whisper.txt
+
+# Core Fast Whisper (much faster than OpenAI's whisper)
+faster-whisper>=0.9.0
+
+# PyTorch with MPS (Metal Performance Shaders) support for M2
+torch>=2.0.0
+torchvision>=0.15.0
+torchaudio>=2.0.0
+
+# Transformers for model optimization
+transformers>=4.30.0
+accelerate>=0.20.0
+
+# Audio processing
+sounddevice>=0.4.6
+numpy>=1.21.0
+
+# Optional: For even better performance
+# sentencepiece>=0.1.99  # Tokenizer optimization
+# protobuf>=3.20.0      # Model loading optimization
