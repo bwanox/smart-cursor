@@ -1,0 +1,30 @@
+cff-version: 1.2.0
+title: Smart Cursor
+message: >-
+  If you use Smart Cursor in your research or teaching, please cite the
+  repository below.
+type: software
+authors:
+  - given-names: Bilal
+    family-names: Sahili
+    affiliation: ENSA Kénitra
+    email: 48102606+bwanox@users.noreply.github.com
+    orcid: null
+repository-code: https://github.com/bwanox/smart-cursor
+url: https://github.com/bwanox/smart-cursor
+license: MIT
+version: 0.1.0
+date-released: 2026-12-15
+keywords:
+  - accessibility
+  - voice-control
+  - iris-tracking
+  - desktop-automation
+  - python
+abstract: >-
+  Smart Cursor is an experimental hands-free desktop-control prototype. It
+  supports iris tracking, offline voice recognition, cursor movement, clicks,
+  scrolling, system shortcuts, website opening, volume control and screenshots.
+identifiers:
+  - type: url
+    value: https://github.com/bwanox/smart-cursor
