@@ -1,6 +1,6 @@
 # Contributing
 
-This repository is being prepared for a possible release; no project license has been selected. Do not assume permission to redistribute or accept outside contributions until the rights holder establishes terms.
+This repository is being prepared for a possible release. Project-authored material is intended to use the [MIT License](LICENSE); third-party material has separate terms in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The owner must confirm rights and contribution terms before accepting outside contributions.
 
 ## Development checks
 

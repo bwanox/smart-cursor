@@ -18,7 +18,7 @@ source .venv/bin/activate
 python -m pip install -r requirements.txt
 ```
 
-The base requirements pin MediaPipe 0.10.21 and NumPy 1.26.4 for the legacy FaceMesh API, one OpenCV distribution, `pynput`, and the voice package's import dependencies. They are not a fully locked transitive dependency set. On the tested machine, `pip check` reports `mediapipe 0.10.21 is not supported on this platform`: the downloaded universal2 wheel declares an x86_64-only internal WHEEL tag, although imports and the FaceMesh API check succeeded on arm64. This warning is not a hardware test. `pyttsx3` pulls the full PyObjC distribution on macOS. Voice mode uses an offline Whisper backend whose additional packages and model setup are described in [OFFLINE_WHISPER_GUIDE.md](OFFLINE_WHISPER_GUIDE.md); those optional dependencies and model loading have not been verified. Review setup scripts before running: they install packages and download models. The model bundled under `model/` has its own copyright notice; its license and redistribution rights need review.
+The base requirements pin MediaPipe 0.10.21 and NumPy 1.26.4 for the legacy FaceMesh API, one OpenCV distribution, `pynput`, and the voice package's import dependencies. They are not a fully locked transitive dependency set. On the tested machine, `pip check` reports `mediapipe 0.10.21 is not supported on this platform`: the downloaded universal2 wheel declares an x86_64-only internal WHEEL tag, although imports and the FaceMesh API check succeeded on arm64. This warning is not a hardware test. `pyttsx3` pulls the full PyObjC distribution on macOS. Voice mode uses an offline Whisper backend whose additional packages and model setup are described in [OFFLINE_WHISPER_GUIDE.md](OFFLINE_WHISPER_GUIDE.md); those optional dependencies and model loading have not been verified. Review setup scripts before running: they install packages and download models. The Vosk model bundled under `model/` has its own Apache 2.0 license and notice; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 Show the CLI without activating devices:
 
@@ -38,4 +38,4 @@ The hardware-free suite checks synthetic text through the real parser and dispat
 
 ## Release status
 
-No project license is present. Copyright holders must decide whether and how to license this code, and verify rights, attribution, licenses and redistribution for the bundled model and dependencies before publication. No license is granted by this preparation.
+Project-authored code and documentation are intended to be licensed under the [MIT License](LICENSE). Third-party components, including the bundled Vosk model, have separate terms; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Before publication, the owner must confirm the named copyright holder and rights to all project-authored material and contributions, and review the remaining release blockers in [RELEASE_PREP.md](RELEASE_PREP.md).

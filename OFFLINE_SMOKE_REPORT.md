@@ -1,6 +1,6 @@
 # Offline inference smoke and model provenance
 
-This supplements `RELEASE_PREP.md`; its earlier “no inference” and “model identity not verified” statements describe prior checks and are superseded by this report. It does not change the overall not-ready-for-release assessment.
+This supplements `RELEASE_PREP.md`; its earlier “no inference” and “model identity not verified” statements describe prior checks and are superseded by this report. For current license and notices see `THIRD_PARTY_NOTICES.md`. It does not change the overall not-ready-for-release assessment.
 
 ## Real inference, without device access
 
