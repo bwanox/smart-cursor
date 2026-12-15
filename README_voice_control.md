@@ -9,7 +9,7 @@ The voice control system provides hands-free computer control using natural lang
 - **Wake Word**: "hey jarvis" (configurable)
 - **Smart Listening**: Only processes commands after wake word detection
 - **Automatic Return**: Returns to wake word listening mode after each command
-- **No False Triggers**: Won't process random audio as commands
+- **False triggers are possible**: a wake word is not authentication; review the safety notes in README.md.
 
 ### 🔇 How It Works
 1. **Wake Word Mode**: System continuously listens for "hey jarvis"

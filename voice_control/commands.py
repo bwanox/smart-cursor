@@ -103,6 +103,8 @@ class CommandExecutor:
             True if successful, False otherwise
         """
         try:
+            if button not in ("left", "right", "middle"):
+                return False
             if double:
                 if button == "left":
                     pyautogui.doubleClick()
@@ -200,7 +202,9 @@ class CommandExecutor:
             if not url.startswith(('http://', 'https://')):
                 url = 'https://' + url
             
-            webbrowser.open(url)
+            if not webbrowser.open(url):
+                speak("Failed to open website")
+                return False
             speak(f"Opening {url}")
             return True
             
@@ -222,23 +226,33 @@ class CommandExecutor:
         try:
             if self.system == "Darwin":  # macOS
                 if action == "up":
-                    os.system("osascript -e 'set volume output volume ((output volume of (get volume settings)) + 10)'")
+                    result = os.system("osascript -e 'set volume output volume ((output volume of (get volume settings)) + 10)'")
+                    if result != 0:
+                        return False
                     speak("Volume increased")
                 elif action == "down":
-                    os.system("osascript -e 'set volume output volume ((output volume of (get volume settings)) - 10)'")
+                    result = os.system("osascript -e 'set volume output volume ((output volume of (get volume settings)) - 10)'")
+                    if result != 0:
+                        return False
                     speak("Volume decreased")
                 elif action == "mute":
-                    os.system("osascript -e 'set volume output muted true'")
+                    result = os.system("osascript -e 'set volume output muted true'")
+                    if result != 0:
+                        return False
                     speak("Muted")
                 elif action == "unmute":
-                    os.system("osascript -e 'set volume output muted false'")
+                    result = os.system("osascript -e 'set volume output muted false'")
+                    if result != 0:
+                        return False
                     speak("Unmuted")
                 elif action.startswith("set"):
                     # Extract volume level (e.g., "set 50" -> 50)
                     try:
                         level = int(action.split()[-1])
                         level = max(0, min(100, level))  # Clamp to 0-100
-                        os.system(f"osascript -e 'set volume output volume {level}'")
+                        result = os.system(f"osascript -e 'set volume output volume {level}'")
+                        if result != 0:
+                            return False
                         speak(f"Volume set to {level}")
                     except ValueError:
                         print("Invalid volume level")
@@ -269,11 +283,11 @@ class CommandExecutor:
         """
         try:
             pyautogui.typewrite(text, interval=0.05)
-            speak(f"Typed: {text}")
+            speak("Typed text")
             return True
             
-        except Exception as e:
-            print(f"Failed to type text: {e}")
+        except Exception:
+            print("Failed to type text")
             speak("Failed to type text")
             return False
     
@@ -288,7 +302,10 @@ class CommandExecutor:
             True if successful, False otherwise
         """
         try:
-            pyautogui.press(key)
+            if '+' in key:
+                pyautogui.hotkey(*key.split('+'))
+            else:
+                pyautogui.press(key)
             speak(f"Pressed {key}")
             return True
             

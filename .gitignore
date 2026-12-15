@@ -43,6 +43,7 @@ logs/
 *.log
 recordings/
 captures/
+screenshot_*.png
 *.wav
 *.mp3
 *.m4a

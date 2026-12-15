@@ -211,19 +211,9 @@ class OfflineWhisperSTT:
         if not text:
             return ""
         
-        # Remove wake word and variations
-        wake_variations = [
-            "hey jarvis", "hi jarvis", "hello jarvis",
-            "hey javis", "hi javis", "hello javis",
-            "hey jervis", "hi jervis", "hello jervis"
-        ]
-        
-        for variation in wake_variations:
-            text = text.replace(variation, "").strip()
-        
-        # Basic cleaning
-        text = text.replace("  ", " ").strip()
-        return text
+        # Wake detection happens in a separate listening phase. Command text,
+        # including literal wake phrases inside dictation, must be preserved.
+        return text.strip()
     
     def _transcribe_audio(self, audio_data: np.ndarray) -> str:
         """Transcribe audio using the loaded model"""
@@ -270,20 +260,21 @@ class OfflineWhisperSTT:
     
     def _transcribe_vosk_fallback(self, audio_data: np.ndarray) -> str:
         """Transcribe using Vosk fallback"""
-        # Convert to bytes for Vosk
-        audio_bytes = audio_data.tobytes()
-        
-        # Use Vosk recognizer
+        # Vosk expects signed 16-bit little-endian mono PCM, not float bytes.
+        samples = np.asarray(audio_data, dtype=np.float32)
+        if samples.ndim > 1:
+            samples = samples.mean(axis=1)
+        samples = np.nan_to_num(samples, nan=0.0, posinf=1.0, neginf=-1.0)
+        audio_bytes = np.clip(np.rint(samples * 32768.0), -32768, 32767).astype('<i2').tobytes()
+
+        import json
         import vosk
         recognizer = vosk.KaldiRecognizer(self.vosk_fallback.model, self.sample_rate)
-        
+        parts = []
         if recognizer.AcceptWaveform(audio_bytes):
-            result = recognizer.Result()
-            import json
-            text = json.loads(result).get("text", "")
-            return text.strip()
-        
-        return ""
+            parts.append(json.loads(recognizer.Result()).get("text", ""))
+        parts.append(json.loads(recognizer.FinalResult()).get("text", ""))
+        return " ".join(part.strip() for part in parts if part.strip())
     
     def listen_for_wake_word(self, timeout: Optional[float] = None) -> bool:
         """Listen for wake word with high accuracy"""
@@ -298,13 +289,15 @@ class OfflineWhisperSTT:
                 channels=self.channels,
                 callback=self._audio_callback
             ):
-                start_time = time.time()
+                start_time = time.monotonic()
                 audio_buffer = []
                 
                 while True:
                     try:
-                        # Get audio data
-                        audio_data = self.audio_queue.get(timeout=0.1)
+                        remaining = float('inf') if timeout is None else timeout - (time.monotonic() - start_time)
+                        if remaining <= 0:
+                            return False
+                        audio_data = self.audio_queue.get(timeout=min(0.1, remaining))
                         audio_buffer.append(audio_data)
                         
                         # Process in chunks for accuracy
@@ -321,17 +314,10 @@ class OfflineWhisperSTT:
                             # Keep recent audio
                             audio_buffer = audio_buffer[-2:]
                         
-                        # Check timeout
-                        if timeout and (time.time() - start_time > timeout):
-                            return False
-                            
                     except queue.Empty:
-                        if timeout and (time.time() - start_time > timeout):
-                            return False
                         continue
                     except KeyboardInterrupt:
-                        print("\nWake word detection interrupted")
-                        return False
+                        raise
                         
         except Exception as e:
             print(f"Error in wake word detection: {e}")
@@ -349,47 +335,38 @@ class OfflineWhisperSTT:
                 channels=self.channels,
                 callback=self._audio_callback
             ):
-                start_time = time.time()
+                start_time = time.monotonic()
                 last_activity = start_time
                 audio_buffer = []
                 
                 while True:
                     try:
-                        # Get audio data
-                        audio_data = self.audio_queue.get()
+                        now = time.monotonic()
+                        silence_remaining = self.silence_timeout - (now - last_activity)
+                        duration_remaining = float('inf') if duration is None else duration - (now - start_time)
+                        if duration_remaining <= 0 and silence_remaining > 0:
+                            return None  # Capture ended mid-utterance; do not act.
+                        if silence_remaining <= 0:
+                            break
+                        try:
+                            audio_data = self.audio_queue.get(timeout=min(0.1, silence_remaining, duration_remaining))
+                        except queue.Empty:
+                            continue
                         audio_buffer.append(audio_data)
-                        last_activity = time.time()
-                        
-                        # Process in chunks for accuracy
-                        if len(audio_buffer) >= 3:  # ~0.75 second chunks
-                            full_audio = np.concatenate(audio_buffer)
-                            
-                            # Transcribe with high accuracy
-                            text = self._transcribe_audio(full_audio)
-                            
-                            if text and len(text.strip()) > 0:
-                                cleaned_text = self._clean_text(text)
-                                if cleaned_text:
-                                    print(f"✅ Command recognized: '{cleaned_text}'")
-                                    return cleaned_text
-                            
-                            # Keep recent audio
-                            audio_buffer = audio_buffer[-1:]
-                        
-                        # Check for silence timeout
-                        current_time = time.time()
-                        if current_time - last_activity > self.silence_timeout:
-                            print("⏰ Silence detected, returning to wake word mode")
-                            break
-                        
-                        # Check duration limit
-                        if duration and (current_time - start_time > duration):
-                            print(f"⏰ Duration limit reached ({duration}s)")
-                            break
-                            
+                        # Float input is normalized to [-1, 1]; only audible activity
+                        # extends the silence deadline, not silent callback traffic.
+                        if audio_data.size and np.sqrt(np.mean(np.square(audio_data, dtype=np.float64))) > 0.01:
+                            last_activity = time.monotonic()
                     except KeyboardInterrupt:
-                        print("\nCommand listening interrupted")
-                        return None
+                        raise
+
+                # Decode once, after capture ends; never dispatch a partial result.
+                if audio_buffer:
+                    text = self._clean_text(self._transcribe_audio(np.concatenate(audio_buffer)))
+                    if text:
+                        print(f"✅ Command recognized: '{text}'")
+                        return text
+                return None
                         
         except Exception as e:
             print(f"Error in command listening: {e}")

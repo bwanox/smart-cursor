@@ -16,8 +16,8 @@ This system provides **completely offline** voice recognition with **maximum acc
 
 ### **1. Run Setup Script**
 ```bash
-cd /home/user/smart-cursor
-source env/bin/activate
+# From the repository root, after creating a virtual environment:
+source .venv/bin/activate
 python setup_offline_whisper.py
 ```
 

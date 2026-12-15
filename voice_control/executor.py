@@ -2,7 +2,8 @@ from voice_control.offline_stt import OfflineSTT
 from voice_control.commands import executor
 from voice_control.tts import speak as enhanced_speak, stop_speech, get_voice_info, list_voices
 import re
-from difflib import SequenceMatcher
+import sys
+
 from typing import Dict, List, Tuple, Optional
 import time
 
@@ -15,7 +16,7 @@ def speak(text: str):
         print(f"TTS: {text}")
 
 class CommandParser:
-    """Intelligent command parser with fuzzy matching and natural language understanding"""
+    """Parse explicit commands without guessing an action from fuzzy matches."""
     
     def __init__(self):
         # Command patterns with synonyms and variations
@@ -146,7 +147,7 @@ class CommandParser:
                     r'\bvolume\s+(\d+)\b'
                 ],
                 'action': 'control_volume',
-                'extract': lambda match: match.group(1)
+                'extract': lambda match: f"set {int(match.group(1))}" if int(match.group(1)) <= 100 else None
             },
 
             # Help
@@ -211,9 +212,9 @@ class CommandParser:
             # Screenshots
             'screenshot': {
                 'patterns': [
-                    r'take\s+screenshot',
-                    r'capture\s+screen',
-                    r'screenshot'
+                    r'\btake\s+(?:(?:a|the)\s+)?screenshot\b',
+                    r'\bcapture\s+(?:the\s+)?screen\b',
+                    r'\bscreenshot\b'
                 ],
                 'action': 'take_screenshot',
                 'extract': lambda match: None
@@ -256,54 +257,36 @@ class CommandParser:
         Returns:
             Tuple of (action_name, parameters) or None if no match
         """
+        # Dictation is data, not command syntax: never normalize its contents.
+        # Only consume polite/wake-word prefixes before the explicit verb.
+        dictation = re.fullmatch(
+            r'(?:(?:please|can\s+you|could\s+you|would\s+you|for\s+me|now|quickly|hey\s+jarvis|jarvis|hey)\s+)*'
+            r'(?:type|write|enter)\s+(.+)', text.strip(), re.IGNORECASE | re.DOTALL
+        )
+        if dictation:
+            return ('type_text', dictation.group(1))
+
         text = self._normalize(text)
         
         # Try exact pattern matching first
-        for action_name, config in self.command_patterns.items():
+        # Specific gestures and explicit distances precede generic patterns.
+        priority = ('right_click', 'double_click', 'move_cursor_amount', 'scroll_amount', 'open_website')
+        names = list(priority) + [name for name in self.command_patterns if name not in priority]
+        for action_name in names:
+            config = self.command_patterns[action_name]
             for pattern in config['patterns']:
-                match = re.search(pattern, text, re.IGNORECASE)
+                match = re.fullmatch(pattern, text, re.IGNORECASE)
                 if match:
                     try:
                         params = config['extract'](match)
+                        if action_name == 'volume_set' and params is None:
+                            return None
+                        if action_name == 'open_app' and ('.' in params or params.startswith('website ')):
+                            return None
                         return (config['action'], params)
                     except Exception as e:
                         print(f"Error extracting parameters: {e}")
-                        continue
-        
-        # If no exact match, try fuzzy matching
-        return self._fuzzy_match(text)
-    
-    def _fuzzy_match(self, text: str) -> Optional[Tuple[str, any]]:
-        """Use fuzzy matching to find the best command match"""
-        best_match = None
-        best_score = 0.0
-        
-        for action_name, config in self.command_patterns.items():
-            for pattern in config['patterns']:
-                # Clean pattern for comparison
-                clean_pattern = re.sub(r'[^\w\s]', '', pattern).lower()
-                clean_text = re.sub(r'[^\w\s]', '', text).lower()
-                
-                # Calculate similarity
-                score = SequenceMatcher(None, clean_text, clean_pattern).ratio()
-                
-                if score > best_score and score > 0.6:  # Minimum threshold
-                    best_score = score
-                    best_match = (action_name, config)
-        
-        if best_match:
-            action_name, config = best_match
-            # Try to extract parameters using the first pattern
-            try:
-                match = re.search(config['patterns'][0], text, re.IGNORECASE)
-                if match:
-                    params = config['extract'](match)
-                    return (config['action'], params)
-            except:
-                pass
-            
-            # Return action without parameters if extraction fails
-            return (config['action'], None)
+                        return None
         
         return None
 
@@ -375,7 +358,7 @@ class CommandExecutor:
             return executor.click_mouse(button, double)
         
         elif action == 'scroll':
-            return executor.scroll(params)
+            return executor.scroll(*params) if isinstance(params, tuple) else executor.scroll(params)
         
         elif action == 'control_volume':
             return executor.control_volume(params)
@@ -401,7 +384,11 @@ class CommandExecutor:
             return executor.open_app(params)
         
         elif action == 'open_website':
-            return executor.open_website(params)
+            if not isinstance(params, str) or not params:
+                return False
+            aliases = {'google': 'google.com', 'github': 'github.com',
+                       'youtube': 'youtube.com', 'gmail': 'mail.google.com'}
+            return executor.open_website(aliases.get(params, params))
         
         elif action == 'type_text':
             return executor.type_text(params)
@@ -431,25 +418,30 @@ class CommandExecutor:
     def _execute_system_command(self, command: str) -> bool:
         """Execute system-level commands"""
         try:
-            if 'back' in command:
-                executor.press_key('alt+left')
-                speak("Going back")
-            elif 'forward' in command:
-                executor.press_key('alt+right')
-                speak("Going forward")
-            elif 'refresh' in command or 'reload' in command:
-                executor.press_key('f5')
-                speak("Refreshing")
-            elif 'close tab' in command:
-                executor.press_key('ctrl+w')
-                speak("Closing tab")
-            elif 'new tab' in command:
-                executor.press_key('ctrl+t')
-                speak("Opening new tab")
-            else:
+            shortcuts = {
+                'go back': ('alt+left', 'Going back'),
+                'go forward': ('alt+right', 'Going forward'),
+                'refresh': ('f5', 'Refreshing'),
+                'reload': ('f5', 'Refreshing'),
+                'close tab': ('ctrl+w', 'Closing tab'),
+                'new tab': ('ctrl+t', 'Opening new tab'),
+            }
+            if sys.platform == 'darwin':
+                shortcuts.update({
+                    'go back': ('command+[', 'Going back'),
+                    'go forward': ('command+]', 'Going forward'),
+                    'refresh': ('command+r', 'Refreshing'),
+                    'reload': ('command+r', 'Refreshing'),
+                    'close tab': ('command+w', 'Closing tab'),
+                    'new tab': ('command+t', 'Opening new tab'),
+                })
+            if command not in shortcuts:
                 speak("System command not recognized")
                 return False
-            
+            key, message = shortcuts[command]
+            if not executor.press_key(key):
+                return False
+            speak(message)
             return True
             
         except Exception as e:

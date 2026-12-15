@@ -80,14 +80,7 @@ class OfflineSTT:
         if not text:
             return ""
         
-        # Remove wake word if present
-        text = text.replace(self.wake_word, "").strip()
-        
-        # Basic text cleaning
-        text = text.replace("  ", " ")  # Remove double spaces
-        text = text.strip()
-        
-        return text
+        return text.strip()
     
     def listen_for_wake_word(self, timeout: Optional[float] = None) -> bool:
         """
@@ -185,45 +178,31 @@ class OfflineSTT:
                 callback=self._audio_callback
             ):
                 rec = vosk.KaldiRecognizer(self.model, self.sample_rate)
-                start_time = time.time()
+                start_time = time.monotonic()
                 last_activity = start_time
-                
+                parts = []
                 while True:
+                    now = time.monotonic()
+                    silence_remaining = self.silence_timeout - (now - last_activity)
+                    duration_remaining = float('inf') if duration is None else duration - (now - start_time)
+                    if duration_remaining <= 0 and silence_remaining > 0:
+                        return None  # Capture ended mid-utterance; do not act.
+                    if silence_remaining <= 0:
+                        break
                     try:
-                        # Get audio data
-                        audio_data = self.audio_queue.get()
-                        last_activity = time.time()
-                        
-                        # Process audio
-                        if rec.AcceptWaveform(audio_data):
-                            result = json.loads(rec.Result())
-                            text = result.get("text", "")
-                            
-                            if text and len(text.strip()) > 0:
-                                cleaned_text = self._clean_text(text)
-                                if cleaned_text:
-                                    print(f"Command recognized: '{cleaned_text}'")
-                                    return cleaned_text
-                        else:
-                            # Update activity if there is partial speech
-                            partial = json.loads(rec.PartialResult()).get("partial", "")
-                            if partial:
-                                last_activity = time.time()
-                        
-                        # Check for silence timeout (stop listening after silence)
-                        current_time = time.time()
-                        if current_time - last_activity > self.silence_timeout:
-                            print("Silence detected, returning to wake word mode")
-                            break
-                        
-                        # Check duration limit
-                        if duration and (current_time - start_time > duration):
-                            print(f"Duration limit reached ({duration}s)")
-                            break
-                            
-                    except KeyboardInterrupt:
-                        print("\nCommand listening interrupted")
-                        return None
+                        audio_data = self.audio_queue.get(timeout=min(0.1, silence_remaining, duration_remaining))
+                    except queue.Empty:
+                        continue
+                    # PCM16 RMS threshold corresponds to normalized float 0.01.
+                    import struct
+                    samples = list(struct.iter_unpack('<h', audio_data[:len(audio_data) // 2 * 2]))
+                    if samples and sum(x[0] * x[0] for x in samples) / len(samples) > (327.68 ** 2):
+                        last_activity = time.monotonic()
+                    if rec.AcceptWaveform(audio_data):
+                        parts.append(json.loads(rec.Result()).get('text', ''))
+                parts.append(json.loads(rec.FinalResult()).get('text', ''))
+                text = self._clean_text(' '.join(part.strip() for part in parts if part.strip()))
+                return text or None
                         
         except Exception as e:
             print(f"Error in command listening: {e}")

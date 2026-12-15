@@ -102,10 +102,7 @@ class FastWhisperSTT:
         if not text:
             return ""
         
-        # Remove wake word if present
-        text = text.replace(self.wake_word, "").strip()
-        text = text.replace("  ", " ").strip()
-        return text
+        return text.strip()
     
     def _transcribe_audio(self, audio_data: np.ndarray) -> str:
         """Fast audio transcription using Whisper with optimizations"""
@@ -200,48 +197,32 @@ class FastWhisperSTT:
                 channels=self.channels,
                 callback=self._audio_callback
             ):
-                start_time = time.time()
+                start_time = time.monotonic()
                 last_activity = start_time
                 audio_buffer = []
-                
+
                 while True:
+                    now = time.monotonic()
+                    silence_remaining = self.silence_timeout - (now - last_activity)
+                    duration_remaining = float('inf') if duration is None else duration - (now - start_time)
+                    if duration_remaining <= 0 and silence_remaining > 0:
+                        return None  # Capture ended mid-utterance; do not act.
+                    if silence_remaining <= 0:
+                        break
                     try:
-                        # Get audio data
-                        audio_data = self.audio_queue.get()
-                        audio_buffer.append(audio_data)
-                        last_activity = time.time()
-                        
-                        # Process in chunks for speed (every ~0.75 seconds)
-                        if len(audio_buffer) >= 3:
-                            # Concatenate audio chunks
-                            full_audio = np.concatenate(audio_buffer)
-                            
-                            # Transcribe
-                            text = self._transcribe_audio(full_audio)
-                            
-                            if text and len(text.strip()) > 0:
-                                cleaned_text = self._clean_text(text)
-                                if cleaned_text:
-                                    print(f"✅ Command recognized: '{cleaned_text}'")
-                                    return cleaned_text
-                            
-                            # Keep only recent audio
-                            audio_buffer = audio_buffer[-1:]
-                        
-                        # Check for silence timeout
-                        current_time = time.time()
-                        if current_time - last_activity > self.silence_timeout:
-                            print("⏰ Silence detected, returning to wake word mode")
-                            break
-                        
-                        # Check duration limit
-                        if duration and (current_time - start_time > duration):
-                            print(f"⏰ Duration limit reached ({duration}s)")
-                            break
-                            
-                    except KeyboardInterrupt:
-                        print("\nCommand listening interrupted")
-                        return None
+                        audio_data = self.audio_queue.get(timeout=min(0.1, silence_remaining, duration_remaining))
+                    except queue.Empty:
+                        continue
+                    audio_buffer.append(audio_data)
+                    if audio_data.size and np.sqrt(np.mean(np.square(audio_data, dtype=np.float64))) > 0.01:
+                        last_activity = time.monotonic()
+
+                if audio_buffer:
+                    text = self._clean_text(self._transcribe_audio(np.concatenate(audio_buffer)))
+                    if text:
+                        print(f"✅ Command recognized: '{text}'")
+                        return text
+                return None
                         
         except Exception as e:
             print(f"Error in command listening: {e}")

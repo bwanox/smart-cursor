@@ -13,7 +13,7 @@ This guide will help you set up Fast Whisper on your M2 MacBook for lightning-fa
 
 ### 1. **Activate Virtual Environment**
 ```bash
-cd /home/user/smart-cursor
+# Run from the repository root
 source env/bin/activate
 ```
 
